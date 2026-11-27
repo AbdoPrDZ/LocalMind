@@ -3,8 +3,8 @@
 LLM platform: talk to a local model (Qwen3 GGUF via `llama-cpp-python`) or an
 online model (Gemini) through interchangeable interfaces.
 
-One shared core, many front-ends. The `cmd` interface is done (`questionary`
-CLI); `web`, `api`, and `desktop` are planned.
+One shared core, many front-ends. The `cmd` and `api` interfaces are
+done; `web` (React + Vite) is done; `desktop` is planned.
 
 - [Architecture](#architecture)
 - [Requirements](#requirements)
@@ -22,7 +22,7 @@ CLI); `web`, `api`, and `desktop` are planned.
 ## Architecture
 
 ```text
-interfaces/  (apps/)       cmd (done) | web, api, desktop (planned)
+interfaces/  (apps/)       cmd (done), api (done), web (React+Vite) | desktop (planned)
     │  Chat.create() / Chat.load() / chat.send()
 shared service (apps/base.py)   Chat: ENV init, DB init, agent build,
                                 persists Chat + Message, sends chat context
@@ -106,7 +106,7 @@ install.cmd
 
 This creates `.venv`, then installs `requirements.txt`
 (`llama-cpp-python`, `google-genai`, `sqlalchemy`, `pydantic`,
-`python-dotenv`, `questionary`).
+`python-dotenv`, `questionary`, `fastapi`, `uvicorn`).
 
 Download the model (only needed for offline mode):
 
@@ -186,10 +186,12 @@ Run from the project root:
 ```cmd
 python main.py cmd                             & rem interactive questionary session
 python main.py cmd "list projects"             & rem single-shot prompt
+python main.py api                             & rem HTTP API server (see below)
+python main.py web                             & rem same API + static web UI
 python main.py                                 & rem defaults to cmd
 ```
 
-`web`, `api`, and `desktop` currently raise `NotImplementedError`.
+`desktop` currently raises `NotImplementedError`.
 
 ### `python main.py cmd` arguments
 
@@ -251,6 +253,73 @@ accounting records the newly selected provider/model for new sessions.
 On exit (interactive or single-shot) the app prints a usage summary for the
 session (tokens + estimated cost, plus global totals by model) and closes the
 usage session.
+
+### `python main.py api`
+
+Launches a FastAPI server exposing the same `Chat` service over HTTP.
+Interactive docs render at `http://127.0.0.1:8000/docs`.
+
+```cmd
+python main.py api                     & rem http://127.0.0.1:8000
+python main.py api --host 0.0.0.0      & rem listen on all interfaces
+python main.py api --port 9000         & rem pick another port
+python main.py api --reload            & rem auto-reload in development
+```
+
+Defaults come from `API_HOST` / `API_PORT` in `.env` (CLI flags override them).
+
+| Method & Path | Description |
+| ------------- | ----------- |
+| `GET /health` | Liveness check. |
+| `GET /settings` | Active provider/model and persisted overrides. |
+| `POST /settings/model` | Switch provider/model (`{"provider": "...", "model": "..."}`), persisted like `/select model`. |
+| `GET /chats` | List chats (`?limit=`, default 50). |
+| `POST /chats` | Create a chat (`{"title", "system_prompt", "max_tokens"}` optional). |
+| `GET /chats/{id}` | Chat detail: history, tools, usage. |
+| `GET /chats/{id}/history` | All messages. |
+| `GET /chats/{id}/context` | The running chat context summary. |
+| `GET /chats/{id}/usage` | Open session + chat/global totals. |
+| `POST /chats/{id}/usage/close` | Close the chat's usage session. |
+| `GET /chats/{id}/tools` | Tools the assistant can call. |
+| `POST /chats/{id}/messages` | Send a message; returns `{"answer": ...}` (blocks while the model works). |
+| `POST /chats/{id}/messages/stream` | Send a message; the answer streams back as SSE `data: {"chunk": ...}` events. |
+| `GET /chats/{id}/questions` | Questions waiting for an answer. |
+| `POST /chats/{id}/questions/{qid}/answer` | Answer a pending question (`{"answer": "..."}`). |
+| `POST /chats/{id}/close` | Close the chat + its usage session. |
+| `GET /global-context` | Global-memory snapshot (`?chat_id=` to prime a chat). |
+
+A chat is only built (agent + tools + usage session) when it is created or a
+message is sent; the plain read endpoints never touch the LLM. Live chats are
+cached per id so consecutive calls reuse the same session, and sends are
+serialized per chat.
+
+The interactive `ask_user` / `run_command` flow works over HTTP too: the
+request that sent the message stays open while the model waits, the pending
+question appears under `/chats/{id}/questions`, and a client answers it —
+the model's turn then continues. Unanswered questions time out after
+`API_QUESTION_TIMEOUT` seconds (default 120, set in `.env`).
+
+### `python main.py web`
+
+Launches the same FastAPI server (with the API and the static web UI).
+The React + Vite frontend is built from `apps/web/` into `apps/api/static/`.
+
+**Dev mode**: start the API server (`python main.py web`), then in a
+separate terminal run `cd apps/web && npm run dev`. The Vite dev server
+on port 5173 proxies `/api` requests to the API server and serves the
+React frontend with hot reload.
+
+**Production**: run `cd apps/web && npm run build` to output the React
+build into `apps/api/static/`, then `python main.py web` serves the
+SPA (the built `index.html` and `assets/`).
+
+#### Component structure
+
+- `apps/web/src/api.js` — API helper functions
+- `apps/web/src/constants.js` — Shared constants
+- `apps/web/src/components/ui/` — Reusable UI primitives (`Button`, `Input`, `Select`, `Card`, `Badge`)
+- `apps/web/src/components/*.jsx` — App components (`Sidebar`, `ChatList`, `SettingsPanel`, `Messages`, `UsageBar`, `QuestionBar`, `InputBar`, `EmptyState`, `ChatArea`)
+- `apps/web/src/App.jsx` — Composes components, manages global state
 
 ## Scripts
 

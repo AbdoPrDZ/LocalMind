@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- HTTP API interface (`apps/api/`): a FastAPI server exposing the shared
+  `Chat` service over REST. Create/resume chats, send messages (non-streaming
+  or SSE streaming), read chat history/context/usage, switch the LLM
+  provider/model, and answer in-flight `ask_user` / `run_command` questions
+  through the API (blocking question handler backed by a pending-question
+  registry, `API_QUESTION_TIMEOUT`). Live chats are cached per id (one usage
+  session each) and sends are serialized per chat; plain reads never touch the
+  LLM. Launch with `python main.py api [--host --port --reload]`; interactive
+  docs at `/docs`. `fastapi` + `uvicorn` added to `requirements.txt`.
+- `SettingsService.select_model()` (`services/settings.py`): shared
+  provider/model validation + persist + LLM reset, reused by the cmd
+  `/select model` command and the API `POST /settings/model` endpoint.
 - OpenAI-compatible `openai` LLM provider (`utils/providers/openai.py`): one
   backend that serves both free online models and Gemini. Model ids starting
   with `gemini-` call Gemini's OpenAI-compatible endpoint

@@ -33,6 +33,7 @@ understand what belongs where.
 - **Models / database changes** → `database.md`
 - **Tool behavior / agent loop** → `api.md`, `workflows.md`, `architecture.md`
 - **Model / env configuration** → `conventions.md`, `architecture.md`
+- **Frontend / web UI** → `workflows.md` (web interface details), `conventions.md`
 - **New business domain** → `structure.md`, `domains/README.md`
 
 ## Sources of truth

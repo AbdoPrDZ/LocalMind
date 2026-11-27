@@ -16,8 +16,11 @@ a persisted conversation: `Chat`/`Message` rows in the SQLite DB.
 `question_handler` is the app's blocking question callback
 `(question, options: list[str] | None, allow_free_text: bool) -> str | None`
 (passes through `_build_agent` to the tools that need it — see `tools/ask.py`).
-cmd supplies `_ask_value` (questionary); web/api/desktop inject their own.
-Returning `None` means the user dismissed the prompt.
+cmd supplies `_ask_value` (questionary); the api app injects an HTTP-backed
+handler that blocks on a pending-question registry (answered via
+`POST /chats/{id}/questions/{qid}/answer`, times out after
+`API_QUESTION_TIMEOUT`); web/desktop inject their own. Returning `None` means
+the user dismissed the prompt.
 - `chat.send(text) -> str` — the one call an interface needs. Saves the user
   message, sends `[system (+context), user]` (NOT the full history) to the LLM,
   saves the assistant reply, and returns it. On the first exchange an untitled
@@ -235,6 +238,10 @@ text/tool-call output is normalized per provider in `utils/agent.py`
 `.env` holds the defaults; the `settings` table holds the runtime selection.
 
 - `SettingsService.get/set`, `set_provider`, `set_model`, `apply_to_env`.
+- `SettingsService.select_model(provider, model)` — shared validation
+  (provider known, gemini/openai keys, keyless models, installed GGUF) +
+  persist + `reset_llm`; returns an error string or `None`. Backs the cmd
+  `/select model` command and the api `POST /settings/model` endpoint.
 - `resolve_provider()` — settings override else `LLM_PROVIDER` (default
   `"local"`).
 - `resolve_model(provider)` — settings override else `LLM_GEMINI_MODEL` for
@@ -269,3 +276,17 @@ Cross-chat persistence as a second layer under the existing chat context:
 
 > Adding a new interface = build a thin front-end that calls
 > `Chat.create()` then `chat.send()`. Never bypass the Chat service.
+
+## Web interface (`apps/web/`)
+
+The React + Vite frontend consumes the same API routes. All API
+endpoints are mounted under `/api` on the FastAPI server.
+
+- **Dev mode**: `cd apps/web && npm run dev` — Vite dev server on
+  port 5173 with a proxy forwarding `/api` to `http://127.0.0.1:8000`.
+- **Production**: `cd apps/web && npm run build` — outputs the React
+  build into `apps/api/static/`, served as a SPA by the API server
+  (`apps/api/main.py` static file handling).
+- The web app calls `/api/...` endpoints and handles streaming via SSE
+  (`/api/chats/{id}/messages/stream`) and the question-answer flow
+  (`/api/chats/{id}/questions`, `/api/chats/{id}/questions/{qid}/answer`).

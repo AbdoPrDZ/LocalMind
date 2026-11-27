@@ -24,7 +24,15 @@ Code style and structural rules to follow when touching `LocalMind`.
   (e.g. `services/memory.py`, `services/global_context.py`). Keep them decoupled
   from the Project/Task demo scaffolding.
 - Root `main.py` dispatches to interfaces via argparse positional `app`
-  (`cmd` implemented; `web`/`api`/`desktop` raise `NotImplementedError`).
+  (`cmd`, `api`, `web` implemented; `desktop` raises `NotImplementedError`).
+- `apps/web/` holds the React + Vite frontend. Component structure:
+  - `web/src/api.js` — API helper functions
+  - `web/src/constants.js` — Shared constants (e.g. provider list)
+  - `web/src/components/ui/` — Reusable UI primitives (`Button`, `Input`, `Select`, `Card`, `Badge`)
+  - `web/src/components/*.jsx` — App components (`Sidebar`, `ChatList`, `SettingsPanel`, `Messages`, `MessageBubble`, `UsageBar`, `QuestionBar`, `InputBar`, `EmptyState`, `ChatArea`)
+  - `web/src/App.jsx` — Composes components, manages global state
+  In dev mode the Vite server proxies `/api` to the FastAPI server; in production `npm run build`
+  outputs into `apps/api/static/` served by the API server.
 - Tools are always generic — parameterized by model, never hardcoded.
 
 ## Environment

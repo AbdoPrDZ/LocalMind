@@ -5,13 +5,16 @@
 ```bash
 python main.py cmd                      # interactive questionary session
 python main.py cmd "list projects"      # single-shot; prompt forwarded to cmd app
-python main.py web | api | desktop      # NotImplementedError (planned)
+python main.py api                      # FastAPI server on 127.0.0.1:8000 (--host/--port/--reload)
+python main.py web                      # same FastAPI server with web UI static serving
+cd apps/web && npm run dev              # Vite dev server with /api proxy to FastAPI
+cd apps/web && npm run build            # build React into apps/api/static/
 python main.py                          # defaults to cmd
 ```
 
 Root `main.py` parses `app` + forwards extra args, then hands off to
-`apps/cmd/main.py`. Extra args are re-injected into `sys.argv` so the cmd app's
-own argparse sees just its arguments.
+`apps/cmd/main.py` or `apps/api/main.py`. Extra args are re-injected into
+`sys.argv` so the interface's own argparse sees just its arguments.
 
 ## Chat pipeline
 
@@ -108,9 +111,54 @@ plus global summary first, then closes. Full history is available via
   counts + cost, chat totals, global totals, per-model breakdown), then
   `chat.close()` stamps the session `ended_at`.
 
+## API interface details (`apps/api/main.py`)
+
+- FastAPI server wrapping the same `Chat` service; `python main.py api
+  [--host] [--port] [--reload]`, interactive docs at `/docs`. `init_db()` runs
+  in the FastAPI lifespan; all cached chats are closed on shutdown.
+- **Lazy chat building**: `POST /chats` and a first send on a resumed chat
+  build the agent (+ one usage session); plain `GET` endpoints
+  (`/chats`, `/chats/{id}`, history, context, usage, tools) hit the database
+  directly and never touch the LLM or open sessions.
+- **Live chat cache**: `_ChatStore` keeps `Chat` objects per id so consecutive
+  calls reuse the same object/usage session; `Chat.load()` is used to resume a
+  chat on first touch (`ValueError` → 404). Every send is serialized per chat
+  with a `threading.Lock`. A send whose provider call fails is surfaced as
+  HTTP 502 (streaming: an SSE `event: error`).
+- **Question handler over HTTP**: the agent is built with a handler that blocks
+  on a pending-question registry instead of a terminal prompt, so `ask_user`
+  and the `run_command` approval dialog work for API clients — the handle
+  request stays open while the tool waits, the question is listed under
+  `GET /chats/{id}/questions`, a client answers it via
+  `POST /chats/{id}/questions/{qid}/answer`, and the model's turn continues.
+  Timeout: `API_QUESTION_TIMEOUT` seconds (default 120; a timed-out question is
+  reported to the model as dismissed and lists as non-pending).
+- **Streaming**: `POST /chats/{id}/messages/stream` returns
+  `text/event-stream`; each `data:` frame carries
+  `{"chunk": "<text>"}` and a final `{"done": true, "title": ...}`. The
+  underlying `chat.send_stream()` runs on a threadpool thread (FastAPI
+  iterates the sync generator there), so the same per-chat lock applies.
+- **Model switching**: `POST /settings/model` uses the shared
+  `SettingsService.select_model()` and reopens the usage session of every
+  cached chat (`chat.reopen_usage`) like `/select model`. Errors → HTTP 400.
+
+## Web interface details (`apps/web/`)
+
+React + Vite frontend served by the API server:
+
+- **Dev mode**: `cd apps/web && npm run dev` starts the Vite dev server
+  on port 5173 with a proxy forwarding `/api`, `/docs`, and `/openapi.json`
+  to the FastAPI server (`127.0.0.1:8000`).
+- **Production mode**: `cd apps/web && npm run build` outputs the React
+  build into `apps/api/static/`, then `python main.py web` serves it as a
+  SPA (the `apps/api/main.py` static file handling takes care of routing).
+- The React app calls the API at `/api/...` and handles streaming responses
+  via SSE (`/api/chats/{id}/messages/stream`) and the question-answer flow
+  (`/api/chats/{id}/questions`, `/api/chats/{id}/questions/{qid}/answer`).
+
 ## Adding an interface
 
 1. Create `apps/<name>/` with an entry `main()`.
 2. Use `apps.base.Chat` (`Chat.create()` then `chat.send()`).
-3. Wire dispatch in root `main.py`; if not built yet, keep it raising
-   `NotImplementedError`.
+3. Wire dispatch in root `main.py` (`cmd`, `api`, `web` implemented); if not built
+    yet, keep it raising `NotImplementedError`.

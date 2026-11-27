@@ -11,8 +11,6 @@ from database import init_db
 from services.global_context import build_global_context
 from services.settings import SettingsService, resolve_model, resolve_provider
 from utils.env import ENV
-from utils.llm import reset_llm
-from utils.providers import PROVIDERS
 
 #: Slash commands recognized in interactive mode, mapped to handler names.
 SLASH_COMMANDS = {
@@ -141,46 +139,9 @@ def _print_settings() -> None:
 
 def _select_model(provider: str, model: str) -> str | None:
   """Persist a provider/model switch. Returns an error message on failure, None on success."""
-  provider = provider.strip().lower()
-
-  if provider not in PROVIDERS:
-    return f"Unknown provider '{provider}'. Available: {', '.join(PROVIDERS)}."
-
-  if not model:
+  if not model.strip():
     return "Usage: /select model <provider> <name>"
-
-  if provider == "gemini":
-    try:
-      ENV.get_gemini_api_key()
-    except ValueError as exc:
-      return str(exc)
-  elif provider == "openai":
-    if model.strip().lower().startswith("gemini"):
-      try:
-        ENV.get_gemini_api_key()
-      except ValueError as exc:
-        return str(exc)
-    else:
-      api_key = ENV.get("LLM_OPENAI_API_KEY") or ENV.get("LLM_OPENROUTER_API_KEY")
-      if not api_key:
-        return "Set LLM_OPENAI_API_KEY (or LLM_OPENROUTER_API_KEY) in .env before using free models via LLM_PROVIDER=openai."
-  elif provider == "free":
-    from utils.providers.free import available_models
-
-    if model.strip().lower() not in available_models() and not ENV.get("LLM_FREE_BASE_URL"):
-      return f"Model '{model}' is not a keyless model of this endpoint. Available: {', '.join(available_models())}."
-  else:
-    try:
-      path = os.path.join(ENV.get_models_dir(), model, "model.gguf")
-    except ValueError as exc:
-      return str(exc)
-    if not os.path.exists(path):
-      return f"Model '{model}' is not installed. Run: python scripts/install_model.py {model}"
-
-  SettingsService.set_provider(provider)
-  SettingsService.set_model(provider, model)
-  reset_llm()
-  return None
+  return SettingsService.select_model(provider, model)
 
 
 def _handle_select(chat: Chat | None, parts: list[str]) -> Chat | None:

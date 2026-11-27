@@ -14,7 +14,7 @@ interfaces**. One shared core, several front-ends: `cmd` (done), with `web`,
 ## Layers
 
 ```text
-interfaces/  (apps/)           cmd (done), web, api, desktop (planned)
+interfaces/  (apps/)           cmd (done), web (React+Vite), api, desktop (planned)
     │  Chat.create() / Chat.load() / chat.send()
 shared service (apps/base.py)  Chat: ENV init, DB init, agent build,
                                persists user+assistant messages + a compact

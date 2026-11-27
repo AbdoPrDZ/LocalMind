@@ -3,6 +3,10 @@ __pycache__/
 *.py[cod]
 .venv/
 
+# Node
+apps/web/node_modules/
+apps/web/dist/
+
 # Environment
 .env
 .env.*

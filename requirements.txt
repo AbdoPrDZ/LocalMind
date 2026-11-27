@@ -6,6 +6,8 @@ sqlalchemy
 pydantic
 python-dotenv
 dotenv
+fastapi
+uvicorn
 questionary
 tzdata
 pytest

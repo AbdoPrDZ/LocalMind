@@ -6,7 +6,9 @@
 `llama-cpp-python`, offline) or an online model (Gemini via `google-genai`)
 through interchangeable interfaces, selected by `LLM_PROVIDER` in `.env`. One
 shared core serves many front-ends — the `cmd` interface is done
-(`questionary` CLI), while `web`, `api`, and `desktop` are planned.
+(`questionary` CLI), the `api` interface is done (FastAPI HTTP server,
+`apps/api/`), and the `web` interface is done (React + Vite, `apps/web/`),
+while `desktop` is planned.
 
 The core is generic: `apps/base.py` exposes a `Chat` service (replacing the old
 `LLMBridge`) that any interface calls with `chat.send(prompt)`. Each `Chat` is a
@@ -45,6 +47,9 @@ Code changes:
 
 - Follow `conventions.md` in `.agents/context/`: 2-space indentation, type
   hints, no speculative comments.
+- `apps/web/src/components/ui/` holds reusable UI primitives;
+  `apps/web/src/components/` holds app components. `App.jsx` composes
+  everything and manages global state. `api.js` has API helpers.
 - Keep the system generic: tools are parameterized by model, never hardcoded;
   interfaces communicate with the LLM only through `apps/base.py`'s `Chat`
   service. Never write to `Chat`/`Message` rows directly.
@@ -69,7 +74,7 @@ Commands:
 ## Quick facts
 
 - Project: `LocalMind` — LLM platform with interchangeable interfaces
-  (`cmd` done; `web`/`api`/`desktop` planned), running on a local model
+  (`cmd` and `api` done; `web`/`desktop` planned), running on a local model
   (`llama-cpp-python`, Qwen3 GGUF) or online (Gemini, `google-genai`).
 - One shared core, many front-ends: `apps/base.py` (`Chat` service) → `Agent` →
   LLM provider (`utils/llm.py` factory over `utils/providers/`; `LLM_PROVIDER`

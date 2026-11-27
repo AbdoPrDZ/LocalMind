@@ -18,7 +18,7 @@ def main() -> None:
     "app",
     nargs="?",
     default="cmd",
-    help="Interface to launch: cmd | web | api | desktop (only cmd for now).",
+    help="Interface to launch: cmd | api | web | desktop (cmd and api for now).",
   )
   parser.add_argument(
     "args",
@@ -35,9 +35,23 @@ def main() -> None:
     cmd_main()
     return
 
+  if args.app == "api":
+    from apps.api.main import main as api_main
+
+    sys.argv = [sys.argv[0], "--no-web", *args.args]
+    api_main()
+    return
+
+  if args.app == "web":
+    from apps.api.main import main as web_main
+
+    sys.argv = [sys.argv[0], *args.args]
+    web_main()
+    return
+
   raise NotImplementedError(
     f"The '{args.app}' interface is not implemented yet. "
-    "Available interfaces: cmd."
+    "Available interfaces: cmd, api, web."
   )
 
 

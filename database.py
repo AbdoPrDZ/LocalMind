@@ -38,6 +38,7 @@ def init_db() -> None:
     memory,
     message,
     note,
+    page,
     project,
     settings,
     task,

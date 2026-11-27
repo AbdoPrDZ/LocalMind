@@ -20,6 +20,8 @@ ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 DEFAULT_OPENAI_MODEL = "openrouter/free"
 DEFAULT_OPENAI_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+DEFAULT_API_HOST = "127.0.0.1"
+DEFAULT_API_PORT = 8000
 
 
 class ENV:
@@ -98,6 +100,22 @@ class ENV:
       raise ValueError(f"Model {name} does not exist in models directory.")
 
     return path
+
+  @staticmethod
+  def get_api_host() -> str:
+    value = (ENV.get("API_HOST", default=DEFAULT_API_HOST) or DEFAULT_API_HOST).strip()
+    return value or DEFAULT_API_HOST
+
+  @staticmethod
+  def get_api_port() -> int:
+    raw = (ENV.get("API_PORT", default=str(DEFAULT_API_PORT)) or str(DEFAULT_API_PORT)).strip()
+    try:
+      port = int(raw)
+    except ValueError:
+      raise ValueError(f"API_PORT must be an integer between 1 and 65535 (got {raw!r}).")
+    if not 1 <= port <= 65535:
+      raise ValueError(f"API_PORT must be an integer between 1 and 65535 (got {raw!r}).")
+    return port
 
   @staticmethod
   def get_system_prompt(default: str) -> str:
